@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// In-memory state for VV-AF-01 pairing flow (`bluetooth.md` §2–4). Crypto is not enforced (dev simulator).
+/// In-memory state for VV-AF-01 pairing flow (`bluetooth.md` §2–4) including AES session key after ECDH.
 final class AirFryerSimulatorState: ObservableObject {
     struct DeviceIdentity: Equatable {
         var deviceId: String
@@ -18,6 +18,8 @@ final class AirFryerSimulatorState: ObservableObject {
     private(set) var wifiConfigured: Bool
     private(set) var claimTokenReceived: Bool
     private(set) var currentNonce: String
+    /// 32-byte AES key after successful `key_negotiation`; cleared on factory reset / new auth.
+    private(set) var sessionKey: Data?
 
     init(
         identity: DeviceIdentity = .init(
@@ -35,6 +37,7 @@ final class AirFryerSimulatorState: ObservableObject {
         self.wifiConfigured = false
         self.claimTokenReceived = false
         self.currentNonce = AirFryerSimulatorState.makeNonce()
+        self.sessionKey = nil
     }
 
     func beginPairingSession(duration: TimeInterval = 600) {
@@ -56,6 +59,14 @@ final class AirFryerSimulatorState: ObservableObject {
         authenticated = true
     }
 
+    func setSessionKey(_ key: Data) {
+        sessionKey = key
+    }
+
+    func clearSessionKey() {
+        sessionKey = nil
+    }
+
     func markWifiConfigured() {
         wifiConfigured = true
     }
@@ -75,6 +86,7 @@ final class AirFryerSimulatorState: ObservableObject {
         authenticated = false
         wifiConfigured = false
         claimTokenReceived = false
+        sessionKey = nil
         rotateChallenge()
     }
 

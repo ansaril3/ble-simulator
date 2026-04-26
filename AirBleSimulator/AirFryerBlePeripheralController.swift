@@ -1,6 +1,10 @@
 import Combine
 import CoreBluetooth
+import CryptoKit
 import Foundation
+import os
+
+private let simLogger = Logger(subsystem: "com.vv.air.bleSimulator", category: "ble")
 
 @MainActor
 final class AirFryerBlePeripheralController: NSObject, ObservableObject {
@@ -39,6 +43,12 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
         peripheralManager = CBPeripheralManager(delegate: self, queue: nil, options: [CBPeripheralManagerOptionShowPowerAlertKey: true])
     }
 
+    /// Once when the UI appears: in-app log and system log (Console / Xcode).
+    func logApplicationDidLaunch() {
+        appendLog("Application started.")
+        simLogger.info("Application started (Air BLE Simulator)")
+    }
+
     func toggleAdvertising() {
         if advertising {
             stopAdvertising()
@@ -74,15 +84,16 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
         schedulePairingExpiry()
 
         let localName = "\(state.identity.model)-\(state.identity.deviceId)"
-        var ad: [String: Any] = [
+        // iOS `CBPeripheralManager` does not allow arbitrary Manufacturer Data in the ADV packet
+        // (hence the "not allowed" warning). Full spec JSON is served via GATT read `AAF4`.
+        let ad: [String: Any] = [
             CBAdvertisementDataLocalNameKey: localName,
             CBAdvertisementDataServiceUUIDsKey: [BleSimulatorUUIDs.airFryerService],
         ]
-        if let mfg = try? compactManufacturerData() {
-            ad[CBAdvertisementDataManufacturerDataKey] = mfg
-        }
         pm.startAdvertising(ad)
         advertising = true
+        appendLog("Advertising: local name + service UUID only (iOS disallows mfg data in the packet). JSON §2.2 is on AAF4.")
+        simLogger.info("Started BLE advertising as \(localName, privacy: .public)")
         appendLog("Started advertising as \(localName).")
     }
 
@@ -92,16 +103,6 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
         peripheralManager?.stopAdvertising()
         advertising = false
         appendLog("Stopped advertising.")
-    }
-
-    /// Best-effort manufacturer block: company ID `0xFFFF` + short UTF-8 hint (full JSON on GATT `AAF4`).
-    private func compactManufacturerData() throws -> Data {
-        var d = Data([0xFF, 0xFF])
-        let hint = "{\"id\":\"\(state.identity.deviceId)\",\"pm\":\(state.pairingMode ? "true" : "false")}"
-        guard let bytes = hint.data(using: .utf8) else { throw NSError(domain: "ble", code: 0) }
-        let maxPayload = 22
-        d.append(bytes.prefix(maxPayload))
-        return d
     }
 
     private func schedulePairingExpiry() {
@@ -181,6 +182,7 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
 
         switch type {
         case "auth_response":
+            state.clearSessionKey()
             // Simulator does not verify RS256; real firmware would (`bluetooth.md` §2.2).
             state.markAuthenticated()
             let reply: [String: Any] = ["type": "auth_result", "status": "ok"]
@@ -189,9 +191,81 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
             }
             appendLog("auth_response → auth_result ok")
 
+        case "key_negotiation":
+            guard state.authenticated else {
+                appendLog("key_negotiation rejected: not authenticated")
+                return
+            }
+            guard let nonceApp = obj["nonce_app"] as? String,
+                  let peerB64 = obj["ephemeral_public"] as? String
+            else {
+                appendLog("key_negotiation: missing fields")
+                return
+            }
+            do {
+                let peerPub = try AirFryerBleSessionCrypto.decodePublicKeyBase64(peerB64)
+                let devPriv = P256.KeyAgreement.PrivateKey()
+                let secret = try devPriv.sharedSecretFromKeyAgreement(with: peerPub)
+                let key = AirFryerBleSessionCrypto.deriveSessionKey(
+                    nonceDevice: state.currentNonce,
+                    nonceApp: nonceApp,
+                    sharedSecret: secret
+                )
+                state.setSessionKey(key)
+                let replyObj: [String: Any] = [
+                    "type": "key_negotiation_reply",
+                    "ephemeral_public": AirFryerBleSessionCrypto.encodePublicKeyBase64(devPriv.publicKey),
+                ]
+                if let out = try? JSONSerialization.data(withJSONObject: replyObj, options: [.sortedKeys]) {
+                    notifySubscribers(out)
+                }
+                appendLog("key_negotiation → session key derived")
+            } catch {
+                appendLog("key_negotiation error: \(error.localizedDescription)")
+            }
+
         case "wifi_config":
-            let ssid = (obj["ssid"] as? String) ?? ""
-            let country = (obj["country_code"] as? String) ?? ""
+            let inner: [String: Any]
+            if let ivB64 = obj["iv_b64"] as? String, let ctB64 = obj["ct_b64"] as? String,
+               let iv = Data(base64Encoded: ivB64), let ct = Data(base64Encoded: ctB64),
+               let sk = state.sessionKey
+            {
+                do {
+                    let plain = try AirFryerBleSessionCrypto.aesCTRDecrypt(key: sk, iv: iv, ciphertext: ct)
+                    guard let o = try? JSONSerialization.jsonObject(with: plain) as? [String: Any] else {
+                        throw NSError(domain: "wifi", code: 2, userInfo: [NSLocalizedDescriptionKey: "inner JSON"])
+                    }
+                    inner = o
+                } catch {
+                    let errReply: [String: Any] = [
+                        "type": "wifi_status",
+                        "state": "error",
+                        "error_code": "decrypt_failed",
+                    ]
+                    if let out = try? JSONSerialization.data(withJSONObject: errReply) {
+                        notifySubscribers(out)
+                    }
+                    appendLog("wifi_config decrypt failed: \(error.localizedDescription)")
+                    return
+                }
+            } else if obj["ssid"] != nil {
+                let errReply: [String: Any] = [
+                    "type": "wifi_status",
+                    "state": "error",
+                    "error_code": "encryption_required",
+                ]
+                if let out = try? JSONSerialization.data(withJSONObject: errReply) {
+                    notifySubscribers(out)
+                }
+                appendLog("wifi_config rejected: plaintext not allowed after pairing crypto")
+                return
+            } else {
+                appendLog("wifi_config: invalid payload")
+                return
+            }
+
+            let ssid = (inner["ssid"] as? String) ?? ""
+            let country = (inner["country_code"] as? String) ?? ""
             state.markWifiConfigured()
             let reply: [String: Any] = [
                 "type": "wifi_status",
@@ -252,8 +326,11 @@ extension AirFryerBlePeripheralController: CBPeripheralManagerDelegate {
     nonisolated func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
         Task { @MainActor in
             if let error {
+                simLogger.error("startAdvertising failed: \(String(describing: error), privacy: .public)")
                 appendLog("startAdvertising error: \(error.localizedDescription)")
                 advertising = false
+            } else {
+                simLogger.info("peripheralManagerDidStartAdvertising: OK")
             }
         }
     }

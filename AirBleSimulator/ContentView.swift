@@ -6,22 +6,22 @@ struct ContentView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("О приложении")) {
+                Section(header: Text("About")) {
                     Text(
-                        "Периферийный BLE недоступен в iOS Simulator — запускайте на физическом iPhone. Протокол: air-backend/docs/bluetooth.md."
+                        "Peripheral BLE is not available in the iOS Simulator — use a physical iPhone. Protocol: air-backend/docs/bluetooth.md."
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
 
-                Section(header: Text("Устройство")) {
+                Section(header: Text("Device")) {
                     HStack {
-                        Text("Модель")
+                        Text("Model")
                         Spacer()
                         Text(ble.state.identity.model).foregroundStyle(.secondary)
                     }
                     HStack {
-                        Text("Прошивка")
+                        Text("Firmware")
                         Spacer()
                         Text(ble.state.identity.fwVersion).foregroundStyle(.secondary)
                     }
@@ -30,23 +30,23 @@ struct ContentView: View {
                         .disableAutocorrection(true)
                 }
 
-                Section(header: Text("Реклама")) {
-                    Toggle("Режим pairing", isOn: $ble.state.pairingMode)
-                    Button(ble.advertising ? "Остановить рекламу" : "Начать рекламу") {
+                Section(header: Text("Advertising")) {
+                    Toggle("Pairing mode", isOn: $ble.state.pairingMode)
+                    Button(ble.advertising ? "Stop advertising" : "Start advertising") {
                         ble.toggleAdvertising()
                     }
                     .disabled(!ble.bluetoothReady)
                     HStack {
-                        Text("Статус BT")
+                        Text("Bluetooth")
                         Spacer()
-                        Text(ble.bluetoothReady ? "Готов" : "Недоступен")
+                        Text(ble.bluetoothReady ? "Ready" : "Unavailable")
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Section(header: Text("GATT (симулятор)")) {
+                Section(header: Text("GATT (simulator)")) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Сервис")
+                        Text("Service")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Text(BleSimulatorUUIDs.airFryerService.uuidString)
@@ -57,13 +57,13 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section(header: Text("Сброс")) {
+                Section(header: Text("Reset")) {
                     Button("Factory reset", role: .destructive) {
                         ble.factoryReset()
                     }
                 }
 
-                Section(header: Text("Лог")) {
+                Section(header: Text("Log")) {
                     ScrollView {
                         Text(ble.logLines.joined(separator: "\n"))
                             .font(.system(.caption, design: .monospaced))
@@ -74,6 +74,7 @@ struct ContentView: View {
             }
             .navigationTitle("VV-AF-01 BLE")
             .onAppear {
+                ble.logApplicationDidLaunch()
                 ble.startBluetoothIfNeeded()
             }
         }
