@@ -36,6 +36,7 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
         let line = "\(Self.logTime()) \(s)"
         logLines.append(line)
         if logLines.count > 200 { logLines.removeFirst(logLines.count - 200) }
+        simLogger.info("\(line, privacy: .public)")
     }
 
     func startBluetoothIfNeeded() {
@@ -46,7 +47,6 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
     /// Once when the UI appears: in-app log and system log (Console / Xcode).
     func logApplicationDidLaunch() {
         appendLog("Application started.")
-        simLogger.info("Application started (Air BLE Simulator)")
     }
 
     func toggleAdvertising() {
@@ -93,7 +93,6 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
         pm.startAdvertising(ad)
         advertising = true
         appendLog("Advertising: local name + service UUID only (iOS disallows mfg data in the packet). JSON §2.2 is on AAF4.")
-        simLogger.info("Started BLE advertising as \(localName, privacy: .public)")
         appendLog("Started advertising as \(localName).")
     }
 
@@ -285,6 +284,46 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
                 notifySubscribers(out)
             }
             appendLog("claim_token → received")
+
+        case "ota_start":
+            guard state.wifiConfigured else {
+                let errReply: [String: Any] = [
+                    "type": "ota_status",
+                    "state": "error",
+                    "error_code": "wifi_required",
+                ]
+                if let out = try? JSONSerialization.data(withJSONObject: errReply) {
+                    notifySubscribers(out)
+                }
+                appendLog("ota_start rejected: Wi‑Fi not configured (complete provisioning first).")
+                return
+            }
+            let target = (obj["target_version"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !target.isEmpty else {
+                let errReply: [String: Any] = [
+                    "type": "ota_status",
+                    "state": "error",
+                    "error_code": "bad_request",
+                ]
+                if let out = try? JSONSerialization.data(withJSONObject: errReply) {
+                    notifySubscribers(out)
+                }
+                appendLog("ota_start: missing target_version")
+                return
+            }
+            let downloadURL = obj["download_url"] as? String
+            let sha = obj["sha256"] as? String
+            appendLog("ota_start target=\(target) download_url=\(downloadURL ?? "—") sha256=\(sha?.prefix(8) ?? "—")…")
+            state.identity.fwVersion = target
+            let okReply: [String: Any] = [
+                "type": "ota_status",
+                "state": "completed",
+                "fw_version": target,
+            ]
+            if let out = try? JSONSerialization.data(withJSONObject: okReply) {
+                notifySubscribers(out)
+            }
+            appendLog("OTA (simulated): fw_version set to \(target)")
 
         default:
             appendLog("Unknown type: \(type)")

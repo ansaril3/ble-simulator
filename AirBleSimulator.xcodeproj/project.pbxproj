@@ -14,6 +14,7 @@
 		A1B2C3D40100000000000005 /* AirFryerBlePeripheralController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000005 /* AirFryerBlePeripheralController.swift */; };
 		A1B2C3D40100000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000006 /* Assets.xcassets */; };
 		A1B2C3D40100000000000007 /* AirFryerBleSessionCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */; };
+		A1B2C3D40100000000000008 /* SimulatorTelemetryPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -25,6 +26,7 @@
 		A1B2C3D40200000000000005 /* AirFryerBlePeripheralController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirFryerBlePeripheralController.swift; sourceTree = "<group>"; };
 		A1B2C3D40200000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirFryerBleSessionCrypto.swift; sourceTree = "<group>"; };
+		A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorTelemetryPush.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +58,7 @@
 				A1B2C3D40200000000000004 /* AirFryerSimulatorState.swift */,
 				A1B2C3D40200000000000005 /* AirFryerBlePeripheralController.swift */,
 				A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */,
+				A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */,
 			);
 			path = AirBleSimulator;
 			sourceTree = "<group>";
@@ -143,6 +146,7 @@
 				A1B2C3D40100000000000004 /* AirFryerSimulatorState.swift in Sources */,
 				A1B2C3D40100000000000005 /* AirFryerBlePeripheralController.swift in Sources */,
 				A1B2C3D40100000000000007 /* AirFryerBleSessionCrypto.swift in Sources */,
+				A1B2C3D40100000000000008 /* SimulatorTelemetryPush.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -160,6 +164,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Air BLE Sim";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "BLE advertising and GATT for the VV-AF-01 air fryer simulator (development; internal spec).";
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -189,6 +194,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Air BLE Sim";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "BLE advertising and GATT for the VV-AF-01 air fryer simulator (development; internal spec).";
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;

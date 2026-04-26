@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bodyGrad" x1="96" y1="112" x2="96" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2AB35E"/>
+      <stop offset="1" stop-color="#0D371D"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="200" y1="132" x2="200" y2="372" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34D399"/>
+      <stop offset="1" stop-color="#14532D"/>
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="300" y1="180" x2="420" y2="340" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#0369A1"/>
+    </linearGradient>
+  </defs>
+  <!-- Basket body -->
+  <path d="M88 168C88 137.072 113.072 112 144 112H264C294.928 112 320 137.072 320 168V344C320 374.928 294.928 400 264 400H144C113.072 400 88 374.928 88 344V168Z" fill="url(#bodyGrad)"/>
+  <!-- Handle -->
+  <path d="M64 208C64 192.536 76.536 180 92 180H96C111.464 180 124 192.536 124 208V312C124 327.464 111.464 340 96 340H92C76.536 340 64 327.464 64 312V208Z" fill="url(#bodyGrad)"/>
+  <!-- Rim highlight -->
+  <path d="M104 152H304C318.359 152 330 163.641 330 178V188C330 202.359 318.359 214 304 214H104C89.6406 214 78 202.359 78 188V178C78 163.641 89.6406 152 104 152Z" fill="url(#rimGrad)"/>
+  <!-- Window -->
+  <rect x="118" y="196" width="172" height="188" rx="28" fill="#142E1F"/>
+  <rect x="118" y="196" width="172" height="188" rx="28" fill="url(#bodyGrad)" fill-opacity="0.22"/>
+  <!-- Vents -->
+  <rect x="146" y="236" width="32" height="72" rx="10" fill="white" fill-opacity="0.92"/>
+  <rect x="230" y="236" width="32" height="72" rx="10" fill="white" fill-opacity="0.92"/>
+  <!-- Mouth curve -->
+  <path d="M188 318C200 332 220 340 240 340C260 340 278 332 290 318" stroke="white" stroke-opacity="0.85" stroke-width="10" stroke-linecap="round"/>
+  <!-- Radio arcs (simulator / wireless) -->
+  <path d="M306 348Q392 256 306 164" stroke="url(#waveGrad)" stroke-width="14" stroke-linecap="round"/>
+  <path d="M322 332Q392 256 322 180" stroke="url(#waveGrad)" stroke-width="12" stroke-linecap="round" opacity="0.95"/>
+  <path d="M338 318Q392 256 338 196" stroke="url(#waveGrad)" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="392" cy="256" r="11" fill="#0EA5E9"/>
+</svg>

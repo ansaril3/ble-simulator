@@ -2,6 +2,13 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var ble = AirFryerBlePeripheralController()
+    @AppStorage("sim_telemetry_base_url") private var simBaseURL: String = "https://airfryer.caligram.site"
+    @AppStorage("sim_telemetry_secret") private var simSecret: String = ""
+    @State private var simCookingOn = false
+    @State private var simRecipeName = "Chicken Wings"
+    @State private var simDurationMin = 8
+    @State private var simBusy = false
+    @State private var simLastError: String?
 
     var body: some View {
         NavigationView {
@@ -57,6 +64,33 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section {
+                    Text(
+                        "In production, cooking status goes to the cloud via MQTT (bluetooth.md §7). While the backend has no MQTT ingestion, the simulator sends the same JSON to POST /airfryer/simulator/telemetry — then VV Air (polling /device/status) shows Cooking: Yes and temperatures."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    TextField("API base (no trailing /)", text: $simBaseURL)
+                        .autocapitalization(.none)
+                        .autocorrectionDisabled()
+                    SecureField("SIMULATOR_TELEMETRY_SECRET", text: $simSecret)
+                    Stepper("Duration: \(simDurationMin) min", value: $simDurationMin, in: 1 ... 120)
+                    TextField("Recipe name", text: $simRecipeName)
+                    Toggle("Simulate active cooking", isOn: $simCookingOn)
+                        .disabled(simBusy)
+                        .onChange(of: simCookingOn) { on in
+                            Task { await pushSimCookingState(enabled: on) }
+                        }
+                    if simBusy {
+                        ProgressView()
+                    }
+                    if let simLastError {
+                        Text(simLastError).font(.caption).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Cooking status → cloud (VV Air test)")
+                }
+
                 Section(header: Text("Reset")) {
                     Button("Factory reset", role: .destructive) {
                         ble.factoryReset()
@@ -77,6 +111,40 @@ struct ContentView: View {
                 ble.logApplicationDidLaunch()
                 ble.startBluetoothIfNeeded()
             }
+        }
+    }
+
+    @MainActor
+    private func pushSimCookingState(enabled: Bool) async {
+        simLastError = nil
+        simBusy = true
+        defer { simBusy = false }
+        do {
+            if enabled {
+                try await SimulatorTelemetryPush.postCooking(
+                    baseURL: simBaseURL,
+                    simSecret: simSecret,
+                    deviceId: ble.state.identity.deviceId,
+                    recipeName: simRecipeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Test recipe" : simRecipeName,
+                    currentTemp: 165,
+                    targetTemp: 180,
+                    durationSec: simDurationMin * 60
+                )
+                ble.appendLog("simulator → cloud: state=cooking (§7) for device_id=\(ble.state.identity.deviceId)")
+            } else {
+                try await SimulatorTelemetryPush.clearOverride(
+                    baseURL: simBaseURL,
+                    simSecret: simSecret,
+                    deviceId: ble.state.identity.deviceId
+                )
+                ble.appendLog("simulator → cloud: cleared telemetry override for \(ble.state.identity.deviceId)")
+            }
+        } catch {
+            simLastError = error.localizedDescription
+            if enabled {
+                simCookingOn = false
+            }
+            ble.appendLog("simulator telemetry error: \(error.localizedDescription)")
         }
     }
 
