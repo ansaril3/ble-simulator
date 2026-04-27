@@ -25,7 +25,7 @@ final class AirFryerSimulatorState: ObservableObject {
         identity: DeviceIdentity = .init(
             deviceId: "AFR-SIM001",
             model: "VV-AF-01",
-            fwVersion: "2.7.3",
+            fwVersion: BleSimulatorDefaults.simulatedFirmwareVersion,
             publicKeyId: "pk-01"
         )
     ) {

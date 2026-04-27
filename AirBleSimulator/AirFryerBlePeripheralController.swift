@@ -71,6 +71,17 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
         appendLog("device_id set to \(state.identity.deviceId)")
     }
 
+    /// Semver reported on manufacturer snapshot (AAF4) and echoed after simulated `ota_start`; aligns with backend OTA metadata.
+    func applyFirmwareVersion(_ raw: String) {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let v = t.isEmpty ? BleSimulatorDefaults.simulatedFirmwareVersion : t
+        guard v != state.identity.fwVersion else { return }
+        var id = state.identity
+        id.fwVersion = v
+        state.identity = id
+        appendLog("fw_version set to \(state.identity.fwVersion) (GATT AAF4 / OTA current)")
+    }
+
     // MARK: - Private
 
     private func startAdvertising() {
@@ -314,7 +325,7 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
             let downloadURL = obj["download_url"] as? String
             let sha = obj["sha256"] as? String
             appendLog("ota_start target=\(target) download_url=\(downloadURL ?? "—") sha256=\(sha?.prefix(8) ?? "—")…")
-            state.identity.fwVersion = target
+            applyFirmwareVersion(target)
             let okReply: [String: Any] = [
                 "type": "ota_status",
                 "state": "completed",
@@ -323,7 +334,6 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
             if let out = try? JSONSerialization.data(withJSONObject: okReply) {
                 notifySubscribers(out)
             }
-            appendLog("OTA (simulated): fw_version set to \(target)")
 
         default:
             appendLog("Unknown type: \(type)")

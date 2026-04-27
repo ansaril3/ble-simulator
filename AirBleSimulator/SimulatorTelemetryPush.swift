@@ -109,3 +109,66 @@ enum SimulatorTelemetryPush {
         }
     }
 }
+
+// MARK: - Published OTA metadata (same origin as VV Air `firmwareAvailable`)
+
+/// `GET /airfryer/firmware/available` — public, no auth; matches `air-backend` + main app OTA UI.
+enum SimulatorFirmwareAvailableFetch {
+    struct Response: Decodable {
+        let latestVersion: String
+        let downloadURL: String?
+        let sha256: String?
+        enum CodingKeys: String, CodingKey {
+            case latestVersion = "latest_version"
+            case downloadURL = "download_url"
+            case sha256 = "sha256"
+        }
+    }
+
+    enum FetchError: LocalizedError {
+        case badBaseURL
+        case badHTTP(Int, String)
+        case notJSON
+
+        var errorDescription: String? {
+            switch self {
+            case .badBaseURL:
+                return "Set API base URL (e.g. http://127.0.0.1:8080 or your deployed origin)."
+            case let .badHTTP(code, snippet):
+                return "HTTP \(code) \(snippet)"
+            case .notJSON:
+                return "Response was not valid JSON."
+            }
+        }
+    }
+
+    private static func normalizedBase(_ raw: String) -> String? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        return t.hasSuffix("/") ? String(t.dropLast()) : t
+    }
+
+    static func fetch(baseURL: String) async throws -> Response {
+        guard let base = normalizedBase(baseURL) else {
+            throw FetchError.badBaseURL
+        }
+        guard let url = URL(string: base + "/airfryer/firmware/available") else {
+            throw FetchError.badBaseURL
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw FetchError.badHTTP(-1, "")
+        }
+        guard (200 ... 299).contains(http.statusCode) else {
+            let snippet = String(data: data, encoding: .utf8) ?? ""
+            throw FetchError.badHTTP(http.statusCode, snippet)
+        }
+        do {
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw FetchError.notJSON
+        }
+    }
+}

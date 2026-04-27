@@ -3,12 +3,15 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var ble = AirFryerBlePeripheralController()
     @AppStorage("sim_telemetry_base_url") private var simBaseURL: String = "https://airfryer.caligram.site"
-    @AppStorage("sim_telemetry_secret") private var simSecret: String = ""
+    @AppStorage("sim_telemetry_secret") private var simSecret: String = "secret"
     @State private var simCookingOn = false
     @State private var simRecipeName = "Chicken Wings"
     @State private var simDurationMin = 8
     @State private var simBusy = false
     @State private var simLastError: String?
+    @State private var publishedLatestFirmware: String?
+    @State private var publishedFirmwareError: String?
+    @State private var publishedFirmwareBusy = false
 
     var body: some View {
         NavigationView {
@@ -27,10 +30,29 @@ struct ContentView: View {
                         Spacer()
                         Text(ble.state.identity.model).foregroundStyle(.secondary)
                     }
+                    TextField("Device firmware (semver)", text: bindingFirmware)
+                        .autocapitalization(.none)
+                        .autocorrectionDisabled()
+                    Text(
+                        "Advertised on GATT AAF4 as fw_version — VV Air uses it as current_version for OTA. Default is below server latest until you run an update."
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                     HStack {
-                        Text("Firmware")
+                        Text("Published on server")
                         Spacer()
-                        Text(ble.state.identity.fwVersion).foregroundStyle(.secondary)
+                        if publishedFirmwareBusy {
+                            ProgressView()
+                        } else {
+                            Text(publishedLatestFirmware ?? "—").foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Refresh published firmware") {
+                        Task { await refreshPublishedFirmware() }
+                    }
+                    .disabled(publishedFirmwareBusy)
+                    if let publishedFirmwareError {
+                        Text(publishedFirmwareError).font(.caption).foregroundStyle(.red)
                     }
                     TextField("device_id", text: bindingDeviceId)
                         .autocapitalization(.none)
@@ -111,6 +133,23 @@ struct ContentView: View {
                 ble.logApplicationDidLaunch()
                 ble.startBluetoothIfNeeded()
             }
+            .task(id: simBaseURL) {
+                await refreshPublishedFirmware()
+            }
+        }
+    }
+
+    private func refreshPublishedFirmware() async {
+        publishedFirmwareBusy = true
+        defer { publishedFirmwareBusy = false }
+        publishedFirmwareError = nil
+        do {
+            let r = try await SimulatorFirmwareAvailableFetch.fetch(baseURL: simBaseURL)
+            publishedLatestFirmware = r.latestVersion
+            ble.appendLog("GET /airfryer/firmware/available → latest_version=\(r.latestVersion)")
+        } catch {
+            publishedLatestFirmware = nil
+            publishedFirmwareError = error.localizedDescription
         }
     }
 
@@ -152,6 +191,13 @@ struct ContentView: View {
         Binding(
             get: { ble.state.identity.deviceId },
             set: { ble.applyIdentity(deviceId: $0) }
+        )
+    }
+
+    private var bindingFirmware: Binding<String> {
+        Binding(
+            get: { ble.state.identity.fwVersion },
+            set: { ble.applyFirmwareVersion($0) }
         )
     }
 }

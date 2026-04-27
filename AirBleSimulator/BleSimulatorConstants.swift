@@ -1,5 +1,11 @@
 import CoreBluetooth
 
+/// Default semver advertised on GATT AAF4 (`fw_version`) before a simulated OTA completes.
+/// Keep it **below** backend `GET /airfryer/firmware/available` → `latest_version` so OTA checks match production logic.
+enum BleSimulatorDefaults {
+    static let simulatedFirmwareVersion = "1.0.0"
+}
+
 /// GATT layout for the **VV Air BLE device simulator** (VV-AF-01). Aligns with message types in
 /// `air-backend/docs/bluetooth.md` §13. UUIDs are provisional until embedded assigns final values.
 enum BleSimulatorUUIDs {
