@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
-    /// Cloud `POST …/simulator/telemetry` cadence while cooking (UI still updates every second).
+    /// Cloud MQTT `airfryer/{device_id}/telemetry` cadence while cooking (UI still updates every second).
     private static let cloudTelemetryIntervalSeconds = 10
 
     private static let telemetryLogISO: ISO8601DateFormatter = {
@@ -13,7 +13,10 @@ struct ContentView: View {
 
     @StateObject private var ble = AirFryerBlePeripheralController()
     @AppStorage("sim_telemetry_base_url") private var simBaseURL: String = "https://airfryer.caligram.site"
-    @AppStorage("sim_telemetry_secret") private var simSecret: String = "secret"
+    @AppStorage("sim_mqtt_host") private var simMqttHost: String = "127.0.0.1"
+    @AppStorage("sim_mqtt_port") private var simMqttPort: String = "1883"
+    @AppStorage("sim_mqtt_username") private var simMqttUsername: String = ""
+    @AppStorage("sim_mqtt_password") private var simMqttPassword: String = ""
     @State private var simCookingOn = false
     @State private var simRecipeName = "Chicken Wings"
     @State private var simDurationMin = 8
@@ -25,7 +28,7 @@ struct ContentView: View {
     @State private var publishedLatestFirmware: String?
     @State private var publishedFirmwareError: String?
     @State private var publishedFirmwareBusy = false
-    /// Start of the active cooking session (after first successful cloud POST).
+    /// Start of the active cooking session (after first successful MQTT publish).
     @State private var cookingSessionStartedAt: Date?
     /// Whole seconds elapsed in the session (for 10 s telemetry cadence). Reset when a session starts.
     @State private var sessionElapsedSeconds: Int = 0
@@ -109,14 +112,23 @@ struct ContentView: View {
 
                 Section {
                     Text(
-                        "In production, cooking status goes to the cloud via MQTT (bluetooth.md §7). While the backend has no MQTT ingestion, the simulator sends the same JSON to POST /airfryer/simulator/telemetry — then VV Air (polling /device/status) shows Cooking: Yes and temperatures."
+                        "Cooking status is published to MQTT topic airfryer/{device_id}/telemetry (bluetooth.md §7, QoS 1). Run a broker (e.g. Mosquitto) and set MQTT_BROKER_URL on the API so it subscribes and updates device status. VV Air still uses GET /airfryer/device/status (polling)."
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    TextField("API base (no trailing /)", text: $simBaseURL)
+                    TextField("HTTP API base (firmware check, no trailing /)", text: $simBaseURL)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
-                    SecureField("SIMULATOR_TELEMETRY_SECRET", text: $simSecret)
+                    TextField("MQTT broker host", text: $simMqttHost)
+                        .autocapitalization(.none)
+                        .autocorrectionDisabled()
+                    TextField("MQTT broker port", text: $simMqttPort)
+                        .keyboardType(.numberPad)
+                        .autocorrectionDisabled()
+                    TextField("MQTT username (optional)", text: $simMqttUsername)
+                        .autocapitalization(.none)
+                        .autocorrectionDisabled()
+                    SecureField("MQTT password (optional)", text: $simMqttPassword)
                     Stepper("Target temperature: \(simTargetTempC) °C", value: $simTargetTempC, in: 40 ... 250)
                         .onChange(of: simTargetTempC) { _ in
                             Task { await pushActiveCookingTelemetryIfNeeded() }
@@ -278,9 +290,11 @@ struct ContentView: View {
         do {
             let end = plannedSessionEnd(from: start)
             let recipe = normalizedRecipeName()
-            let http = try await SimulatorTelemetryPush.postCooking(
-                baseURL: simBaseURL,
-                simSecret: simSecret,
+            let pub = try await SimulatorTelemetryPush.publishCooking(
+                mqttHost: simMqttHost,
+                mqttPort: mqttPortValue(),
+                mqttUsername: mqttUsernameOrNil(),
+                mqttPassword: mqttPasswordOrNil(),
                 deviceId: ble.state.identity.deviceId,
                 recipeName: recipe,
                 currentTemp: simulatedCurrentTempC,
@@ -288,14 +302,14 @@ struct ContentView: View {
                 cookingStart: start,
                 plannedEnd: end
             )
-            logTelemetryPostSuccess(
+            logTelemetryMqttSuccess(
                 deviceId: ble.state.identity.deviceId,
                 recipe: recipe,
                 currentTemp: simulatedCurrentTempC,
                 targetTemp: simTargetTempC,
                 cookingStart: start,
                 plannedEnd: end,
-                http: http
+                pub: pub
             )
         } catch {
             simLastError = error.localizedDescription
@@ -314,9 +328,11 @@ struct ContentView: View {
                 let end = plannedSessionEnd(from: start)
                 simulatedCurrentTempC = Self.initialSimulatedTemp(target: simTargetTempC)
                 let recipe = normalizedRecipeName()
-                let http = try await SimulatorTelemetryPush.postCooking(
-                    baseURL: simBaseURL,
-                    simSecret: simSecret,
+                let pub = try await SimulatorTelemetryPush.publishCooking(
+                    mqttHost: simMqttHost,
+                    mqttPort: mqttPortValue(),
+                    mqttUsername: mqttUsernameOrNil(),
+                    mqttPassword: mqttPasswordOrNil(),
                     deviceId: ble.state.identity.deviceId,
                     recipeName: recipe,
                     currentTemp: simulatedCurrentTempC,
@@ -326,24 +342,26 @@ struct ContentView: View {
                 )
                 cookingSessionStartedAt = start
                 sessionElapsedSeconds = 0
-                logTelemetryPostSuccess(
+                logTelemetryMqttSuccess(
                     deviceId: ble.state.identity.deviceId,
                     recipe: recipe,
                     currentTemp: simulatedCurrentTempC,
                     targetTemp: simTargetTempC,
                     cookingStart: start,
                     plannedEnd: end,
-                    http: http
+                    pub: pub
                 )
             } else {
                 cookingSessionStartedAt = nil
                 sessionElapsedSeconds = 0
-                let http = try await SimulatorTelemetryPush.clearOverride(
-                    baseURL: simBaseURL,
-                    simSecret: simSecret,
+                let pub = try await SimulatorTelemetryPush.publishIdleClear(
+                    mqttHost: simMqttHost,
+                    mqttPort: mqttPortValue(),
+                    mqttUsername: mqttUsernameOrNil(),
+                    mqttPassword: mqttPasswordOrNil(),
                     deviceId: ble.state.identity.deviceId
                 )
-                logTelemetryDeleteSuccess(deviceId: ble.state.identity.deviceId, http: http)
+                logTelemetryIdleSuccess(deviceId: ble.state.identity.deviceId, pub: pub)
             }
         } catch {
             simLastError = error.localizedDescription
@@ -365,9 +383,11 @@ struct ContentView: View {
         do {
             let end = plannedSessionEnd(from: start)
             let recipe = normalizedRecipeName()
-            let http = try await SimulatorTelemetryPush.postCooking(
-                baseURL: simBaseURL,
-                simSecret: simSecret,
+            let pub = try await SimulatorTelemetryPush.publishCooking(
+                mqttHost: simMqttHost,
+                mqttPort: mqttPortValue(),
+                mqttUsername: mqttUsernameOrNil(),
+                mqttPassword: mqttPasswordOrNil(),
                 deviceId: ble.state.identity.deviceId,
                 recipeName: recipe,
                 currentTemp: simulatedCurrentTempC,
@@ -375,14 +395,14 @@ struct ContentView: View {
                 cookingStart: start,
                 plannedEnd: end
             )
-            logTelemetryPostSuccess(
+            logTelemetryMqttSuccess(
                 deviceId: ble.state.identity.deviceId,
                 recipe: recipe,
                 currentTemp: simulatedCurrentTempC,
                 targetTemp: simTargetTempC,
                 cookingStart: start,
                 plannedEnd: end,
-                http: http
+                pub: pub
             )
             if remainingSeconds(at: Date()) == 0 {
                 simCookingOn = false
@@ -402,23 +422,37 @@ struct ContentView: View {
         return t.isEmpty ? "Test recipe" : t
     }
 
-    private func logTelemetryPostSuccess(
+    private func mqttPortValue() -> UInt16 {
+        UInt16(simMqttPort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1883
+    }
+
+    private func mqttUsernameOrNil() -> String? {
+        let u = simMqttUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        return u.isEmpty ? nil : u
+    }
+
+    private func mqttPasswordOrNil() -> String? {
+        let p = simMqttPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        return p.isEmpty ? nil : p
+    }
+
+    private func logTelemetryMqttSuccess(
         deviceId: String,
         recipe: String,
         currentTemp: Int,
         targetTemp: Int,
         cookingStart: Date,
         plannedEnd: Date,
-        http: SimulatorTelemetryPush.TelemetryHTTPResult
+        pub: SimulatorTelemetryPush.TelemetryPublishResult
     ) {
         let esc = recipe.replacingOccurrences(of: "\"", with: "'")
         ble.appendLog(
-            "telemetry POST device_id=\(deviceId) temp_act=\(currentTemp) temp_tgt=\(targetTemp) start=\(Self.telemetryLogISO.string(from: cookingStart)) end=\(Self.telemetryLogISO.string(from: plannedEnd)) recipe=\"\(esc)\" → HTTP \(http.statusCode) body: \(http.responseBody)"
+            "telemetry MQTT topic=\(pub.topic) device_id=\(deviceId) temp_act=\(currentTemp) temp_tgt=\(targetTemp) start=\(Self.telemetryLogISO.string(from: cookingStart)) end=\(Self.telemetryLogISO.string(from: plannedEnd)) recipe=\"\(esc)\""
         )
     }
 
-    private func logTelemetryDeleteSuccess(deviceId: String, http: SimulatorTelemetryPush.TelemetryHTTPResult) {
-        ble.appendLog("telemetry DELETE device_id=\(deviceId) → HTTP \(http.statusCode) body: \(http.responseBody)")
+    private func logTelemetryIdleSuccess(deviceId: String, pub: SimulatorTelemetryPush.TelemetryPublishResult) {
+        ble.appendLog("telemetry MQTT idle topic=\(pub.topic) device_id=\(deviceId)")
     }
 
     private var bindingDeviceId: Binding<String> {

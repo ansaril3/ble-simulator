@@ -15,6 +15,8 @@
 		A1B2C3D40100000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000006 /* Assets.xcassets */; };
 		A1B2C3D40100000000000007 /* AirFryerBleSessionCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */; };
 		A1B2C3D40100000000000008 /* SimulatorTelemetryPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */; };
+		EE100003 /* CocoaMQTT in Frameworks */ = {isa = PBXBuildFile; productRef = EE100002 /* CocoaMQTT */; };
+		EE100005 /* SimulatorMqttTelemetryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE100004 /* SimulatorMqttTelemetryClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +29,7 @@
 		A1B2C3D40200000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirFryerBleSessionCrypto.swift; sourceTree = "<group>"; };
 		A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorTelemetryPush.swift; sourceTree = "<group>"; };
+		EE100004 /* SimulatorMqttTelemetryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorMqttTelemetryClient.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -34,6 +37,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EE100003 /* CocoaMQTT in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -59,6 +63,7 @@
 				A1B2C3D40200000000000005 /* AirFryerBlePeripheralController.swift */,
 				A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */,
 				A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */,
+				EE100004 /* SimulatorMqttTelemetryClient.swift */,
 			);
 			path = AirBleSimulator;
 			sourceTree = "<group>";
@@ -87,6 +92,9 @@
 			dependencies = (
 			);
 			name = AirBleSimulator;
+			packageProductDependencies = (
+				EE100002 /* CocoaMQTT */,
+			);
 			productName = AirBleSimulator;
 			productReference = A1B2C3D40200000000000000 /* AirBleSimulator.app */;
 			productType = "com.apple.product-type.application";
@@ -115,6 +123,9 @@
 				Base,
 			);
 			mainGroup = A1B2C3D40400000000000001;
+			packageReferences = (
+				EE100001 /* XCRemoteSwiftPackageReference "CocoaMQTT" */,
+			);
 			productRefGroup = A1B2C3D40400000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -147,6 +158,7 @@
 				A1B2C3D40100000000000005 /* AirFryerBlePeripheralController.swift in Sources */,
 				A1B2C3D40100000000000007 /* AirFryerBleSessionCrypto.swift in Sources */,
 				A1B2C3D40100000000000008 /* SimulatorTelemetryPush.swift in Sources */,
+				EE100005 /* SimulatorMqttTelemetryClient.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -165,6 +177,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Air BLE Sim";
 				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "BLE advertising and GATT for the VV-AF-01 air fryer simulator (development; internal spec).";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to an MQTT broker on your local network for telemetry (bluetooth.md).";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -195,6 +208,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Air BLE Sim";
 				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "BLE advertising and GATT for the VV-AF-01 air fryer simulator (development; internal spec).";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to an MQTT broker on your local network for telemetry (bluetooth.md).";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -265,6 +279,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		EE100001 /* XCRemoteSwiftPackageReference "CocoaMQTT" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/emqx/CocoaMQTT.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		EE100002 /* CocoaMQTT */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EE100001 /* XCRemoteSwiftPackageReference "CocoaMQTT" */;
+			productName = CocoaMQTT;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A1B2C3D40700000000000001 /* Project object */;
 }
