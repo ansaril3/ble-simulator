@@ -275,7 +275,9 @@ final class AirFryerBlePeripheralController: NSObject, ObservableObject {
             }
 
             let ssid = (inner["ssid"] as? String) ?? ""
+            let password = (inner["password"] as? String) ?? ""
             let country = (inner["country_code"] as? String) ?? ""
+            state.setLastProvisionedWifi(ssid: ssid, password: password)
             state.markWifiConfigured()
             let reply: [String: Any] = [
                 "type": "wifi_status",

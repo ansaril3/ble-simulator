@@ -11,7 +11,9 @@ final class AirFryerSimulatorState: ObservableObject {
     }
 
     @Published var identity: DeviceIdentity
-    @Published var pairingMode: Bool
+    /// Last credentials from a successful `wifi_config` (decrypted inner JSON); cleared on factory reset.
+    @Published var lastProvisionedWifiSsid: String = ""
+    @Published var lastProvisionedWifiPassword: String = ""
     var pairingExpiresAt: Date?
     private(set) var failedPairingAttempts: Int
     private(set) var authenticated: Bool
@@ -30,7 +32,6 @@ final class AirFryerSimulatorState: ObservableObject {
         )
     ) {
         self.identity = identity
-        self.pairingMode = true
         self.pairingExpiresAt = nil
         self.failedPairingAttempts = 0
         self.authenticated = false
@@ -41,7 +42,6 @@ final class AirFryerSimulatorState: ObservableObject {
     }
 
     func beginPairingSession(duration: TimeInterval = 600) {
-        pairingMode = true
         pairingExpiresAt = Date().addingTimeInterval(duration)
         rotateChallenge()
     }
@@ -71,6 +71,11 @@ final class AirFryerSimulatorState: ObservableObject {
         wifiConfigured = true
     }
 
+    func setLastProvisionedWifi(ssid: String, password: String) {
+        lastProvisionedWifiSsid = ssid
+        lastProvisionedWifiPassword = password
+    }
+
     func markClaimReceived() {
         claimTokenReceived = true
     }
@@ -80,13 +85,14 @@ final class AirFryerSimulatorState: ObservableObject {
     }
 
     func factoryReset() {
-        pairingMode = true
         pairingExpiresAt = nil
         failedPairingAttempts = 0
         authenticated = false
         wifiConfigured = false
         claimTokenReceived = false
         sessionKey = nil
+        lastProvisionedWifiSsid = ""
+        lastProvisionedWifiPassword = ""
         rotateChallenge()
     }
 
@@ -96,7 +102,7 @@ final class AirFryerSimulatorState: ObservableObject {
             "model": identity.model,
             "fw_version": identity.fwVersion,
             "public_key_id": identity.publicKeyId,
-            "pairing_mode": pairingMode,
+            "pairing_mode": true,
         ]
         return try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
     }

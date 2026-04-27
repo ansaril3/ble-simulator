@@ -3,6 +3,12 @@ import Foundation
 /// Pushes a §7-style MQTT telemetry JSON to the backend so `GET /airfryer/device/status`
 /// reflects an active cook (until MQTT ingestion exists; see air-backend + bluetooth.md §7).
 enum SimulatorTelemetryPush {
+    /// Successful HTTP outcome for simulator telemetry routes (for in-app logging).
+    struct TelemetryHTTPResult: Sendable {
+        let statusCode: Int
+        let responseBody: String
+    }
+
     private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
@@ -42,6 +48,7 @@ enum SimulatorTelemetryPush {
     }
 
     /// `POST /airfryer/simulator/telemetry` with body matching bluetooth.md §7.
+    /// Pass a fixed `cookingStart` / `plannedEnd` for the whole session so mid-session updates (e.g. temperature) do not reset remaining time.
     static func postCooking(
         baseURL: String,
         simSecret: String,
@@ -49,11 +56,11 @@ enum SimulatorTelemetryPush {
         recipeName: String,
         currentTemp: Int,
         targetTemp: Int,
-        durationSec: Int
-    ) async throws {
+        cookingStart: Date,
+        plannedEnd: Date
+    ) async throws -> TelemetryHTTPResult {
         let base = try normalizedBaseString(baseURL)
         let now = Date()
-        let end = now.addingTimeInterval(TimeInterval(durationSec))
         let body = Payload(
             device_id: deviceId,
             timestamp: iso8601(now),
@@ -62,21 +69,21 @@ enum SimulatorTelemetryPush {
             recipe_name: recipeName,
             temperature_actual: currentTemp,
             temperature_target: targetTemp,
-            cooking_start_time: iso8601(now),
-            planned_end_time: iso8601(end),
+            cooking_start_time: iso8601(cookingStart),
+            planned_end_time: iso8601(plannedEnd),
             fan_speed: 3,
             wifi_signal_dbm: -58,
             errors: []
         )
         let data = try encoder.encode(body)
-        try await request(base: base, path: "/airfryer/simulator/telemetry", method: "POST", body: data, simSecret: simSecret)
+        return try await request(base: base, path: "/airfryer/simulator/telemetry", method: "POST", body: data, simSecret: simSecret)
     }
 
     /// `DELETE /airfryer/simulator/telemetry?device_id=...` — removes override so status falls back to MVP defaults.
-    static func clearOverride(baseURL: String, simSecret: String, deviceId: String) async throws {
+    static func clearOverride(baseURL: String, simSecret: String, deviceId: String) async throws -> TelemetryHTTPResult {
         let base = try normalizedBaseString(baseURL)
         let enc = deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? deviceId
-        try await request(base: base, path: "/airfryer/simulator/telemetry?device_id=\(enc)", method: "DELETE", body: nil, simSecret: simSecret)
+        return try await request(base: base, path: "/airfryer/simulator/telemetry?device_id=\(enc)", method: "DELETE", body: nil, simSecret: simSecret)
     }
 
     private static func normalizedBaseString(_ raw: String) throws -> String {
@@ -86,7 +93,7 @@ enum SimulatorTelemetryPush {
         return b
     }
 
-    private static func request(base: String, path: String, method: String, body: Data?, simSecret: String) async throws {
+    private static func request(base: String, path: String, method: String, body: Data?, simSecret: String) async throws -> TelemetryHTTPResult {
         let t = simSecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else {
             throw PushError(message: "Set simulator secret (matches SIMULATOR_TELEMETRY_SECRET on the server).")
@@ -103,10 +110,11 @@ enum SimulatorTelemetryPush {
         guard let http = resp as? HTTPURLResponse else {
             throw PushError(message: "No HTTP response")
         }
+        let bodyText = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard (200 ... 299).contains(http.statusCode) else {
-            let snippet = String(data: data, encoding: .utf8) ?? ""
-            throw PushError(message: "HTTP \(http.statusCode) \(snippet)")
+            throw PushError(message: "HTTP \(http.statusCode) \(bodyText)")
         }
+        return TelemetryHTTPResult(statusCode: http.statusCode, responseBody: bodyText.isEmpty ? "(empty body)" : bodyText)
     }
 }
 
