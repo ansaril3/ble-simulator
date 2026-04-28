@@ -29,6 +29,10 @@ struct ContentView: View {
     @State private var publishedLatestFirmware: String?
     @State private var publishedFirmwareError: String?
     @State private var publishedFirmwareBusy = false
+    /// Simulates the on-appliance “scan packaging” flow (camera + cloud); enter the decoded payload here.
+    @State private var packagedBarcodeInput = ""
+    @State private var barcodeLookupBusy = false
+    @State private var barcodeLookupError: String?
     /// Start of the active cooking session (after first successful MQTT publish).
     @State private var cookingSessionStartedAt: Date?
     /// Whole seconds elapsed in the session (for 10 s telemetry cadence). Reset when a session starts.
@@ -113,6 +117,29 @@ struct ContentView: View {
 
                 Section {
                     Text(
+                        "On the real device the user presses the scan button on the housing and points the built-in camera at the package. This app simulates that: it calls GET /airfryer/recipes/by-barcode/{code} (public, same HTTP base as firmware check) and fills recipe name / target temp / duration below—like firmware before the user taps Start."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    TextField("Scanned code (barcode digits or QR payload)", text: $packagedBarcodeInput)
+                        .autocapitalization(.none)
+                        .autocorrectionDisabled()
+                    Button("Simulate scan → fetch recipe from cloud") {
+                        Task { await simulateDeviceBarcodeScan() }
+                    }
+                    .disabled(barcodeLookupBusy || packagedBarcodeInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if barcodeLookupBusy {
+                        ProgressView()
+                    }
+                    if let barcodeLookupError {
+                        Text(barcodeLookupError).font(.caption).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Packaging barcode (device)")
+                }
+
+                Section {
+                    Text(
                         "Telemetry: MQTT QoS 1 to airfryer/{device_id}/telemetry (bluetooth.md §7). Broker host is the MQTT server (often same DNS as the API, not the https:// URL). The API uses MQTT_BROKER_URL in .env; VV Air uses GET /airfryer/device/status (polling)."
                     )
                     .font(.footnote)
@@ -129,7 +156,7 @@ struct ContentView: View {
                     TextField("MQTT username", text: $simMqttUsername)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
-                    SecureField("MQTT password", text: $simMqttPassword)
+                    TextField("MQTT password", text: $simMqttPassword)
                     Stepper("Target temperature: \(simTargetTempC) °C", value: $simTargetTempC, in: 40 ... 250)
                         .onChange(of: simTargetTempC) { _ in
                             Task { await pushActiveCookingTelemetryIfNeeded() }
@@ -228,6 +255,10 @@ struct ContentView: View {
             }
             .task(id: simBaseURL) {
                 await refreshPublishedFirmware()
+            }
+            .onChange(of: mqttCommands.lastRemoteCookParams) { newValue in
+                guard let p = newValue else { return }
+                Task { await applyRemoteCookParamsFromCloud(p) }
             }
             .task(id: "\(simMqttHost)|\(simMqttPort)|\(simMqttUsername)|\(ble.state.identity.deviceId)") {
                 mqttCommands.onLog = { [weak ble] line in
@@ -350,6 +381,46 @@ struct ContentView: View {
         let candidate = target - 50
         let v = max(40, candidate)
         return min(v, target - 1)
+    }
+
+    @MainActor
+    private func applyRemoteCookParamsFromCloud(_ p: SimulatorMqttCommandListener.RemoteCookParams) async {
+        if simCookingOn {
+            await pushSimCookingState(enabled: false)
+        }
+        simRecipeName = p.cookName
+        simTargetTempC = max(40, min(250, p.targetTempC))
+        simDurationMin = max(1, min(120, (p.targetTimeSec + 59) / 60))
+        ble.appendLog("Applied cook params from MQTT (Start cooking on simulator when ready).")
+    }
+
+    /// Same HTTP recipe lookup the appliance performs after a successful camera scan (`bluetooth.md` §9.4).
+    @MainActor
+    private func simulateDeviceBarcodeScan() async {
+        let code = packagedBarcodeInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else {
+            barcodeLookupError = "Enter a scanned code."
+            return
+        }
+        barcodeLookupBusy = true
+        barcodeLookupError = nil
+        defer { barcodeLookupBusy = false }
+        do {
+            let r = try await SimulatorRecipeByBarcodeFetch.fetch(baseURL: simBaseURL, barcode: code)
+            simRecipeName = r.recipeName
+            simTargetTempC = max(40, min(250, r.recipeBody.temp))
+            simDurationMin = max(1, min(120, (r.recipeBody.timeSec + 59) / 60))
+            let ver = r.version ?? "—"
+            ble.appendLog(
+                "GET /airfryer/recipes/by-barcode/\(code) → \(r.recipeName) \(r.recipeBody.temp)°C \(r.recipeBody.timeSec)s fan=\(r.recipeBody.fanSpeed) version=\(ver)"
+            )
+            if simCookingOn {
+                await pushActiveCookingTelemetryIfNeeded()
+            }
+        } catch {
+            barcodeLookupError = error.localizedDescription
+            ble.appendLog("recipe/by-barcode error: \(error.localizedDescription)")
+        }
     }
 
     private func refreshPublishedFirmware() async {

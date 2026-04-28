@@ -4,6 +4,14 @@ import Foundation
 /// Listens to cloud command topic `airfryer/{device_id}/commands` and runs device-side actions (OTA over Wi‑Fi).
 @MainActor
 final class SimulatorMqttCommandListener: NSObject, ObservableObject {
+    /// One cloud `cook_params_set` command (new `eventId` each message so SwiftUI can observe repeats).
+    struct RemoteCookParams: Equatable {
+        let eventId: UUID
+        let cookName: String
+        let targetTempC: Int
+        let targetTimeSec: Int
+    }
+
     enum ListenerError: LocalizedError {
         case invalidCommand
         case mqtt(String)
@@ -14,6 +22,8 @@ final class SimulatorMqttCommandListener: NSObject, ObservableObject {
             }
         }
     }
+
+    @Published private(set) var lastRemoteCookParams: RemoteCookParams?
 
     private var client: CocoaMQTT?
     private var currentTopic: String?
@@ -79,17 +89,45 @@ final class SimulatorMqttCommandListener: NSObject, ObservableObject {
             onLog?("MQTT commands: invalid JSON payload.")
             return
         }
-        guard type == "ota_start" else {
+        switch type {
+        case "cook_params_set":
+            handleCookParamsSet(obj)
+        case "ota_start":
+            let target = (obj["target_version"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !target.isEmpty else {
+                onLog?("MQTT commands: ota_start missing target_version")
+                return
+            }
+            onLog?("MQTT commands: ota_start target=\(target)")
+            onOtaStart?(target)
+        default:
             onLog?("MQTT commands: ignoring type=\(type)")
+        }
+    }
+
+    private func handleCookParamsSet(_ obj: [String: Any]) {
+        let cookName = (obj["cook_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let tempC = intField(obj["target_temp_c"])
+        let timeSec = intField(obj["target_time_sec"])
+        guard tempC > 0, timeSec > 0 else {
+            onLog?("MQTT commands: cook_params_set missing or invalid target_temp_c / target_time_sec")
             return
         }
-        let target = (obj["target_version"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !target.isEmpty else {
-            onLog?("MQTT commands: ota_start missing target_version")
-            return
-        }
-        onLog?("MQTT commands: ota_start target=\(target)")
-        onOtaStart?(target)
+        let name = cookName.isEmpty ? "Custom cook" : cookName
+        lastRemoteCookParams = RemoteCookParams(
+            eventId: UUID(),
+            cookName: name,
+            targetTempC: tempC,
+            targetTimeSec: timeSec
+        )
+        onLog?("MQTT commands: cook_params_set cook_name=\(name) target_temp_c=\(tempC) target_time_sec=\(timeSec)")
+    }
+
+    private func intField(_ any: Any?) -> Int {
+        if let i = any as? Int { return i }
+        if let n = any as? NSNumber { return n.intValue }
+        if let s = any as? String, let i = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) { return i }
+        return 0
     }
 }
 

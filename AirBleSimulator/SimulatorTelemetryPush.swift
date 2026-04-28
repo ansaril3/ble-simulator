@@ -274,3 +274,84 @@ enum SimulatorFirmwareAvailableFetch {
         }
     }
 }
+
+// MARK: - Recipe by barcode (device scan → cloud; `bluetooth.md` §9.4)
+
+/// `GET /airfryer/recipes/by-barcode/{code}` — public, no auth; same call as appliance firmware after reading a code.
+enum SimulatorRecipeByBarcodeFetch {
+    struct Response: Decodable {
+        struct RecipeBody: Decodable {
+            let temp: Int
+            let timeSec: Int
+            let fanSpeed: Int
+            enum CodingKeys: String, CodingKey {
+                case temp
+                case timeSec = "time_sec"
+                case fanSpeed = "fan_speed"
+            }
+        }
+
+        let recipeName: String
+        let recipeBody: RecipeBody
+        let version: String?
+
+        enum CodingKeys: String, CodingKey {
+            case recipeName = "recipe_name"
+            case recipeBody = "recipe_body"
+            case version
+        }
+    }
+
+    enum FetchError: LocalizedError {
+        case badBaseURL
+        case emptyBarcode
+        case badHTTP(Int, String)
+        case notJSON
+
+        var errorDescription: String? {
+            switch self {
+            case .badBaseURL:
+                return "Set API base URL (same as firmware check / VV Air)."
+            case .emptyBarcode:
+                return "Enter a scanned code first."
+            case let .badHTTP(code, snippet):
+                return "HTTP \(code) \(snippet)"
+            case .notJSON:
+                return "Response was not valid JSON."
+            }
+        }
+    }
+
+    private static func normalizedBase(_ raw: String) -> String? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        return t.hasSuffix("/") ? String(t.dropLast()) : t
+    }
+
+    static func fetch(baseURL: String, barcode: String) async throws -> Response {
+        let trimmed = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw FetchError.emptyBarcode }
+        guard let base = normalizedBase(baseURL) else {
+            throw FetchError.badBaseURL
+        }
+        let enc = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trimmed
+        guard let url = URL(string: base + "/airfryer/recipes/by-barcode/" + enc) else {
+            throw FetchError.badBaseURL
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw FetchError.badHTTP(-1, "")
+        }
+        guard (200 ... 299).contains(http.statusCode) else {
+            let snippet = String(data: data, encoding: .utf8) ?? ""
+            throw FetchError.badHTTP(http.statusCode, snippet)
+        }
+        do {
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw FetchError.notJSON
+        }
+    }
+}
