@@ -29,7 +29,6 @@ enum SimulatorTelemetryPush {
         let temperature_target: Int
         let cooking_start_time: String
         let planned_end_time: String
-        let fan_speed: Int
         let wifi_signal_dbm: Int
         let errors: [String]
     }
@@ -44,7 +43,6 @@ enum SimulatorTelemetryPush {
         let temperature_target: Int
         let cooking_start_time: String
         let planned_end_time: String
-        let fan_speed: Int
         let wifi_signal_dbm: Int
         let errors: [String]
     }
@@ -84,7 +82,6 @@ enum SimulatorTelemetryPush {
             temperature_target: targetTemp,
             cooking_start_time: iso8601(cookingStart),
             planned_end_time: iso8601(plannedEnd),
-            fan_speed: 3,
             wifi_signal_dbm: -58,
             errors: []
         )
@@ -123,7 +120,6 @@ enum SimulatorTelemetryPush {
             temperature_target: 180,
             cooking_start_time: iso8601(now),
             planned_end_time: iso8601(now),
-            fan_speed: 0,
             wifi_signal_dbm: -58,
             errors: []
         )
@@ -283,11 +279,9 @@ enum SimulatorRecipeByBarcodeFetch {
         struct RecipeBody: Decodable {
             let temp: Int
             let timeSec: Int
-            let fanSpeed: Int
             enum CodingKeys: String, CodingKey {
                 case temp
                 case timeSec = "time_sec"
-                case fanSpeed = "fan_speed"
             }
         }
 
@@ -328,13 +322,28 @@ enum SimulatorRecipeByBarcodeFetch {
         return t.hasSuffix("/") ? String(t.dropLast()) : t
     }
 
-    static func fetch(baseURL: String, barcode: String) async throws -> Response {
+    struct FetchResult: Sendable {
+        let response: Response
+        /// True when the recipe came from `SimulatorEmbeddedRecipeCatalog` (no HTTP).
+        let usedEmbeddedTable: Bool
+    }
+
+    /// Resolves recipe: embedded firmware-style table first, then `GET /airfryer/recipes/by-barcode/{code}`.
+    static func fetch(baseURL: String, barcode: String) async throws -> FetchResult {
         let trimmed = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw FetchError.emptyBarcode }
+        if let embedded = SimulatorEmbeddedRecipeCatalog.response(forLookupKey: trimmed) {
+            return FetchResult(response: embedded, usedEmbeddedTable: true)
+        }
+        let cloud = try await fetchFromCloud(baseURL: baseURL, trimmedBarcode: trimmed)
+        return FetchResult(response: cloud, usedEmbeddedTable: false)
+    }
+
+    private static func fetchFromCloud(baseURL: String, trimmedBarcode: String) async throws -> Response {
         guard let base = normalizedBase(baseURL) else {
             throw FetchError.badBaseURL
         }
-        let enc = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trimmed
+        let enc = trimmedBarcode.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trimmedBarcode
         guard let url = URL(string: base + "/airfryer/recipes/by-barcode/" + enc) else {
             throw FetchError.badBaseURL
         }

@@ -82,7 +82,7 @@ struct ContentView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     HStack {
-                        Text("Published on server")
+                        Text("Firmware on server")
                         Spacer()
                         if publishedFirmwareBusy {
                             ProgressView()
@@ -102,7 +102,7 @@ struct ContentView: View {
                         .disableAutocorrection(true)
                 }
 
-                Section(header: Text("Advertising")) {
+                Section(header: Text("Bluetooth advertising")) {
                     Button(ble.advertising ? "Stop advertising" : "Start advertising") {
                         ble.toggleAdvertising()
                     }
@@ -117,14 +117,14 @@ struct ContentView: View {
 
                 Section {
                     Text(
-                        "On the real device the user presses the scan button on the housing and points the built-in camera at the package. This app simulates that: it calls GET /airfryer/recipes/by-barcode/{code} (public, same HTTP base as firmware check) and fills recipe name / target temp / duration below—like firmware before the user taps Start."
+                        "On the real device the user points the built-in camera at the package. This app simulates firmware: it checks a small embedded barcode table first (no network for matching codes, e.g. 1); otherwise GET /airfryer/recipes/by-barcode/{code} on the same HTTP base as firmware check, then fills recipe name / target temp / duration below."
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     TextField("Scanned code (barcode digits or QR payload)", text: $packagedBarcodeInput)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
-                    Button("Simulate scan → fetch recipe from cloud") {
+                    Button("Simulate scan → resolve recipe") {
                         Task { await simulateDeviceBarcodeScan() }
                     }
                     .disabled(barcodeLookupBusy || packagedBarcodeInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -135,7 +135,7 @@ struct ContentView: View {
                         Text(barcodeLookupError).font(.caption).foregroundStyle(.red)
                     }
                 } header: {
-                    Text("Packaging barcode (device)")
+                    Text("Scan barcode")
                 }
 
                 Section {
@@ -212,7 +212,7 @@ struct ContentView: View {
                         Text(simLastError).font(.caption).foregroundStyle(.red)
                     }
                 } header: {
-                    Text("Cooking status → cloud (VV Air test)")
+                    Text("Cooking status and telemetry")
                 }
 
                 Section(header: Text("Reset")) {
@@ -245,7 +245,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("VV-AF-01 BLE")
+            .navigationTitle("Airfryer Simulator")
             .onAppear {
                 ble.logApplicationDidLaunch()
                 ble.startBluetoothIfNeeded()
@@ -406,14 +406,21 @@ struct ContentView: View {
         barcodeLookupError = nil
         defer { barcodeLookupBusy = false }
         do {
-            let r = try await SimulatorRecipeByBarcodeFetch.fetch(baseURL: simBaseURL, barcode: code)
+            let result = try await SimulatorRecipeByBarcodeFetch.fetch(baseURL: simBaseURL, barcode: code)
+            let r = result.response
             simRecipeName = r.recipeName
             simTargetTempC = max(40, min(250, r.recipeBody.temp))
             simDurationMin = max(1, min(120, (r.recipeBody.timeSec + 59) / 60))
             let ver = r.version ?? "—"
-            ble.appendLog(
-                "GET /airfryer/recipes/by-barcode/\(code) → \(r.recipeName) \(r.recipeBody.temp)°C \(r.recipeBody.timeSec)s fan=\(r.recipeBody.fanSpeed) version=\(ver)"
-            )
+            if result.usedEmbeddedTable {
+                ble.appendLog(
+                    "Embedded barcode table (no HTTP) code=\(code) → \(r.recipeName) \(r.recipeBody.temp)°C \(r.recipeBody.timeSec)s version=\(ver)"
+                )
+            } else {
+                ble.appendLog(
+                    "GET /airfryer/recipes/by-barcode/\(code) → \(r.recipeName) \(r.recipeBody.temp)°C \(r.recipeBody.timeSec)s version=\(ver)"
+                )
+            }
             if simCookingOn {
                 await pushActiveCookingTelemetryIfNeeded()
             }
