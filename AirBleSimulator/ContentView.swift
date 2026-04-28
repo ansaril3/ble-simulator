@@ -12,11 +12,12 @@ struct ContentView: View {
     }()
 
     @StateObject private var ble = AirFryerBlePeripheralController()
-    @AppStorage("sim_telemetry_base_url") private var simBaseURL: String = "https://airfryer.caligram.site"
-    @AppStorage("sim_mqtt_host") private var simMqttHost: String = "127.0.0.1"
-    @AppStorage("sim_mqtt_port") private var simMqttPort: String = "1883"
-    @AppStorage("sim_mqtt_username") private var simMqttUsername: String = ""
-    @AppStorage("sim_mqtt_password") private var simMqttPassword: String = ""
+    @StateObject private var mqttCommands = SimulatorMqttCommandListener()
+    @AppStorage("sim_telemetry_base_url") private var simBaseURL: String = BleSimulatorDefaults.telemetryApiBaseURL
+    @AppStorage("sim_mqtt_host") private var simMqttHost: String = BleSimulatorDefaults.mqttBrokerHost
+    @AppStorage("sim_mqtt_port") private var simMqttPort: String = BleSimulatorDefaults.mqttBrokerPort
+    @AppStorage("sim_mqtt_username") private var simMqttUsername: String = BleSimulatorDefaults.mqttUsername
+    @AppStorage("sim_mqtt_password") private var simMqttPassword: String = BleSimulatorDefaults.mqttPassword
     @State private var simCookingOn = false
     @State private var simRecipeName = "Chicken Wings"
     @State private var simDurationMin = 8
@@ -112,7 +113,7 @@ struct ContentView: View {
 
                 Section {
                     Text(
-                        "Cooking status is published to MQTT topic airfryer/{device_id}/telemetry (bluetooth.md §7, QoS 1). Run a broker (e.g. Mosquitto) and set MQTT_BROKER_URL on the API so it subscribes and updates device status. VV Air still uses GET /airfryer/device/status (polling)."
+                        "Telemetry: MQTT QoS 1 to airfryer/{device_id}/telemetry (bluetooth.md §7). Broker host is the MQTT server (often same DNS as the API, not the https:// URL). The API uses MQTT_BROKER_URL in .env; VV Air uses GET /airfryer/device/status (polling)."
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -125,10 +126,10 @@ struct ContentView: View {
                     TextField("MQTT broker port", text: $simMqttPort)
                         .keyboardType(.numberPad)
                         .autocorrectionDisabled()
-                    TextField("MQTT username (optional)", text: $simMqttUsername)
+                    TextField("MQTT username", text: $simMqttUsername)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
-                    SecureField("MQTT password (optional)", text: $simMqttPassword)
+                    SecureField("MQTT password", text: $simMqttPassword)
                     Stepper("Target temperature: \(simTargetTempC) °C", value: $simTargetTempC, in: 40 ... 250)
                         .onChange(of: simTargetTempC) { _ in
                             Task { await pushActiveCookingTelemetryIfNeeded() }
@@ -222,8 +223,101 @@ struct ContentView: View {
                 ble.logApplicationDidLaunch()
                 ble.startBluetoothIfNeeded()
             }
+            .onDisappear {
+                mqttCommands.stop()
+            }
             .task(id: simBaseURL) {
                 await refreshPublishedFirmware()
+            }
+            .task(id: "\(simMqttHost)|\(simMqttPort)|\(simMqttUsername)|\(ble.state.identity.deviceId)") {
+                mqttCommands.onLog = { [weak ble] line in
+                    ble?.appendLog(line)
+                }
+                mqttCommands.onOtaStart = { [weak ble] target in
+                    Task { @MainActor in
+                        guard let ble else { return }
+                        // Simulate a real Wi‑Fi OTA lifecycle by publishing incremental status.
+                        let host = simMqttHost
+                        let port = mqttPortValue()
+                        let user = mqttUsernameOrNil()
+                        let pass = mqttPasswordOrNil()
+                        let devId = ble.state.identity.deviceId
+
+                        do {
+                            _ = try await SimulatorOtaStatusPush.publish(
+                                mqttHost: host,
+                                mqttPort: port,
+                                mqttUsername: user,
+                                mqttPassword: pass,
+                                deviceId: devId,
+                                targetVersion: target,
+                                status: "downloading",
+                                progress: 0
+                            )
+                            ble.appendLog("ota/status downloading 0%")
+                            for p in stride(from: 10, through: 90, by: 20) {
+                                try? await Task.sleep(nanoseconds: 700_000_000)
+                                _ = try await SimulatorOtaStatusPush.publish(
+                                    mqttHost: host,
+                                    mqttPort: port,
+                                    mqttUsername: user,
+                                    mqttPassword: pass,
+                                    deviceId: devId,
+                                    targetVersion: target,
+                                    status: "downloading",
+                                    progress: p
+                                )
+                                ble.appendLog("ota/status downloading \(p)%")
+                            }
+                            try? await Task.sleep(nanoseconds: 700_000_000)
+                            _ = try await SimulatorOtaStatusPush.publish(
+                                mqttHost: host,
+                                mqttPort: port,
+                                mqttUsername: user,
+                                mqttPassword: pass,
+                                deviceId: devId,
+                                targetVersion: target,
+                                status: "applying",
+                                progress: 95
+                            )
+                            ble.appendLog("ota/status applying")
+                            try? await Task.sleep(nanoseconds: 900_000_000)
+
+                            ble.applyFirmwareVersion(target)
+                            _ = try await SimulatorOtaStatusPush.publish(
+                                mqttHost: host,
+                                mqttPort: port,
+                                mqttUsername: user,
+                                mqttPassword: pass,
+                                deviceId: devId,
+                                targetVersion: target,
+                                status: "success",
+                                progress: 100
+                            )
+                            ble.appendLog("ota/status success 100% (fw_version updated)")
+                        } catch {
+                            ble.appendLog("ota/status publish error: \(error.localizedDescription)")
+                            _ = try? await SimulatorOtaStatusPush.publish(
+                                mqttHost: host,
+                                mqttPort: port,
+                                mqttUsername: user,
+                                mqttPassword: pass,
+                                deviceId: devId,
+                                targetVersion: target,
+                                status: "failed",
+                                progress: 0,
+                                message: error.localizedDescription
+                            )
+                        }
+                    }
+                }
+                mqttCommands.start(
+                    host: simMqttHost,
+                    port: mqttPortValue(),
+                    username: mqttUsernameOrNil(),
+                    password: mqttPasswordOrNil(),
+                    deviceId: ble.state.identity.deviceId
+                )
             }
             .task(id: cookingSessionLoopId) {
                 guard cookingSessionLoopId >= 0, simCookingOn else { return }

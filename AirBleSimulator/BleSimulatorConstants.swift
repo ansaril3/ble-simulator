@@ -4,6 +4,17 @@ import CoreBluetooth
 /// Keep it **below** backend `GET /airfryer/firmware/available` → `latest_version` so OTA checks match production logic.
 enum BleSimulatorDefaults {
     static let simulatedFirmwareVersion = "1.0.0"
+
+    /// HTTPS API origin for firmware check (`GET /airfryer/firmware/available`) — same realm as VV Air `BASE_URL`.
+    static let telemetryApiBaseURL = "https://airfryer.caligram.site"
+
+    /// Plain MQTT host (no scheme). Match `MQTT_BROKER_URL` on the API host; not the same as `https://…` path.
+    static let mqttBrokerHost = "airfryer.caligram.site"
+    /// Plain TCP port unless you add TLS in code (8883 is common for MQTTS).
+    static let mqttBrokerPort = "1883"
+    /// Match `MQTT_USERNAME` / `MQTT_PASSWORD` in `air-backend/.env` when the broker requires auth.
+    static let mqttUsername = "airfryer_..rewr13"
+    static let mqttPassword = "airfryer..rewr13."
 }
 
 /// GATT layout for the **VV Air BLE device simulator** (VV-AF-01). Aligns with message types in

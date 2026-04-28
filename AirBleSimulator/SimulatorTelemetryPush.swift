@@ -143,6 +143,75 @@ enum SimulatorTelemetryPush {
     }
 }
 
+// MARK: - OTA status (MQTT → cloud)
+
+/// Publishes OTA progress to MQTT topic `airfryer/{device_id}/ota/status` consumed by the backend
+/// OTA status subscriber (see backend `StartMQTTOtaStatusSubscriber`).
+enum SimulatorOtaStatusPush {
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys]
+        return e
+    }()
+
+    struct StatusPublishResult: Sendable {
+        let topic: String
+    }
+
+    struct PushError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private struct Payload: Encodable {
+        let type: String
+        let device_id: String
+        let target_version: String
+        let status: String
+        let progress: Int
+        let message: String?
+    }
+
+    private static func topic(deviceId: String) -> String {
+        "airfryer/\(deviceId)/ota/status"
+    }
+
+    static func publish(
+        mqttHost: String,
+        mqttPort: UInt16,
+        mqttUsername: String?,
+        mqttPassword: String?,
+        deviceId: String,
+        targetVersion: String,
+        status: String,
+        progress: Int,
+        message: String? = nil
+    ) async throws -> StatusPublishResult {
+        let t = topic(deviceId: deviceId)
+        let body = Payload(
+            type: "ota_status",
+            device_id: deviceId,
+            target_version: targetVersion,
+            status: status,
+            progress: max(0, min(100, progress)),
+            message: message
+        )
+        let data = try encoder.encode(body)
+        guard let json = String(data: data, encoding: .utf8) else {
+            throw PushError(message: "OTA status JSON encoding failed.")
+        }
+        try await SimulatorMqttTelemetryClient.publishJSON(
+            host: mqttHost,
+            port: mqttPort,
+            username: mqttUsername,
+            password: mqttPassword,
+            topic: t,
+            jsonUTF8: json
+        )
+        return StatusPublishResult(topic: t)
+    }
+}
+
 // MARK: - Published OTA metadata (same origin as VV Air `firmwareAvailable`)
 
 /// `GET /airfryer/firmware/available` — public, no auth; matches `air-backend` + main app OTA UI.

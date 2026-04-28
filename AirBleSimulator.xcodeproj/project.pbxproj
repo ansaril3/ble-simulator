@@ -15,6 +15,7 @@
 		A1B2C3D40100000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000006 /* Assets.xcassets */; };
 		A1B2C3D40100000000000007 /* AirFryerBleSessionCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */; };
 		A1B2C3D40100000000000008 /* SimulatorTelemetryPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */; };
+		A1B2C3D40100000000000009 /* SimulatorMqttCommandListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40200000000000009 /* SimulatorMqttCommandListener.swift */; };
 		EE100003 /* CocoaMQTT in Frameworks */ = {isa = PBXBuildFile; productRef = EE100002 /* CocoaMQTT */; };
 		EE100005 /* SimulatorMqttTelemetryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE100004 /* SimulatorMqttTelemetryClient.swift */; };
 /* End PBXBuildFile section */
@@ -29,6 +30,7 @@
 		A1B2C3D40200000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirFryerBleSessionCrypto.swift; sourceTree = "<group>"; };
 		A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorTelemetryPush.swift; sourceTree = "<group>"; };
+		A1B2C3D40200000000000009 /* SimulatorMqttCommandListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorMqttCommandListener.swift; sourceTree = "<group>"; };
 		EE100004 /* SimulatorMqttTelemetryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorMqttTelemetryClient.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -63,6 +65,7 @@
 				A1B2C3D40200000000000005 /* AirFryerBlePeripheralController.swift */,
 				A1B2C3D40200000000000007 /* AirFryerBleSessionCrypto.swift */,
 				A1B2C3D40200000000000008 /* SimulatorTelemetryPush.swift */,
+				A1B2C3D40200000000000009 /* SimulatorMqttCommandListener.swift */,
 				EE100004 /* SimulatorMqttTelemetryClient.swift */,
 			);
 			path = AirBleSimulator;
@@ -158,6 +161,7 @@
 				A1B2C3D40100000000000005 /* AirFryerBlePeripheralController.swift in Sources */,
 				A1B2C3D40100000000000007 /* AirFryerBleSessionCrypto.swift in Sources */,
 				A1B2C3D40100000000000008 /* SimulatorTelemetryPush.swift in Sources */,
+				A1B2C3D40100000000000009 /* SimulatorMqttCommandListener.swift in Sources */,
 				EE100005 /* SimulatorMqttTelemetryClient.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
